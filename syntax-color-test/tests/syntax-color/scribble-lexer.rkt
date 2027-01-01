@@ -278,3 +278,7 @@
 (test/chars '(#\^) "\\" '((1 text)))
 
 (test/chars (remove #\\ chars) "@|{|\\" '((3 parenthesis) (2 text)))
+
+(test/chars chars "@'|" '((1 parenthesis)
+                          (1 constant)
+                          (1 error)))

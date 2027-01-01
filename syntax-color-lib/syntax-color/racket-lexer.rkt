@@ -472,7 +472,7 @@
 
   (define (extend-error lexeme start end in)
     (define next (peek-char-or-special in))
-    (if (or (char-whitespace? next)
+    (if (or (and (char? next) (char-whitespace? next))
             (memq next
                   `(special
                     #\" #\, #\' #\` #\( #\) #\[ #\] #\{ #\} #\;
