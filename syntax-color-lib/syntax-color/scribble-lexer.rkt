@@ -101,7 +101,7 @@
             (no-backup mode)
             mode))
       
-      (define (enter-@ comment-k)
+      (define (enter-@ comment-k backup)
         (cond
           [(equal? #\; (peek-char-or-special in))
            ;; Comment
@@ -115,7 +115,7 @@
                             #f
                             pos
                             end-pos
-                            (backup-if-needed pos)
+                            backup
                             (cons (make-text-args #t)
                                   (no-backup mode))))
                ;; Line comment:
@@ -127,12 +127,12 @@
                               #f
                               pos
                               end-pos
-                              (backup-if-needed pos)
+                              backup
                               (no-backup mode)))))]
           [(regexp-try-match rx:opener in)
-           => (lambda (m) (enter-opener m mode mode))]
+           => (lambda (m) (enter-opener m mode mode backup))]
           [(regexp-try-match #rx"^{" in)
-           (enter-simple-opener mode mode)]
+           (enter-simple-opener mode mode backup)]
           [else
            (let ([new-mode
                   (cond
@@ -150,17 +150,17 @@
                        #f
                        pos
                        end-pos
-                       (backup-if-needed pos)
+                       backup
                        new-mode)))]))
       
-      (define (enter-simple-opener mode c-mode)
+      (define (enter-simple-opener mode c-mode [backup (backup-if-needed pos)])
         (let-values ([(end-line end-col end-pos) (port-next-location in)])
           (values "{"
                   (maybe-comment 'parenthesis c-mode)
                   '|{|
                   pos
                   end-pos
-                  (backup-if-needed pos)
+                  backup
                   (cons (make-text rx:^@
                                    #rx"^}"
                                    #rx"^{"
@@ -172,14 +172,14 @@
                                    (comment-mode? c-mode))
                         (no-backup mode)))))
       
-      (define (enter-opener m mode c-mode)
+      (define (enter-opener m mode c-mode [backup (backup-if-needed pos)])
         (let-values ([(end-line end-col end-pos) (port-next-location in)])
           (values (cadr m)
                   (maybe-comment 'parenthesis c-mode)
                   '|{| ;; Better complex paren?
                   pos
                   end-pos
-                  (backup-if-needed pos)
+                  backup
                   (let ([closer (regexp-quote
                                  (bytes-append #"}"
                                                (flip (cadr m))
@@ -214,7 +214,8 @@
                [(and (text-scheme-rx l)
                      (regexp-try-match (text-scheme-rx l) in))
                 ;; Found @
-                (enter-@ values)]
+                (let-values ([(at-line at-col after-at) (port-next-location in)])
+                  (enter-@ values (if (= after-at (+ pos 1)) 0 1)))]
                [(and (text-end-rx l)
                      (regexp-try-match (text-end-rx l) in))
                 (let-values ([(end-line end-col end-pos) (port-next-location in)])
@@ -223,7 +224,7 @@
                           (text-close-paren l)
                           pos
                           end-pos
-                          0
+                          (if (= end-pos (+ pos 1)) 0 1)
                           (cdr mode)))]
                [(and (text-sub-rx l)
                      (regexp-try-match (text-sub-rx l) in))
@@ -233,7 +234,7 @@
                           (text-open-paren l)
                           pos
                           end-pos
-                          0
+                          (if (= end-pos (+ pos 1)) 0 1)
                           (cons (car mode) mode)))]
                [(regexp-try-match #px"^(?:[\r\n])\\s*" in)
                 ;; Treat a newline and leading whitespace in text mode as whitespace
@@ -292,7 +293,8 @@
                                      start
                                      end
                                      backup
-                                     mode)))]
+                                     mode))
+                           (backup-if-needed pos))]
                  [(and (eq? status 'one)
                        (regexp-try-match rx:opener in))
                   ;; Must have consumed a special before an opener
